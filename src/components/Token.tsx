@@ -1,37 +1,54 @@
-// CREATE FILE: src/components/Token.tsx
+import type { CSSProperties } from "react";
 import type { Token as TokenType } from "../types";
 
 interface TokenProps {
   token: TokenType;
   isDragging: boolean;
-  onMouseDown: (e: React.MouseEvent, tokenId: string) => void;
+  isSelected: boolean;
+  isPlacedStyle?: boolean;
+  style?: CSSProperties;
+  onPointerDown: (e: React.PointerEvent<HTMLButtonElement>, tokenId: string) => void;
+  onClick: (tokenId: string) => void;
+  onKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>, tokenId: string) => void;
 }
 
-export function Token({ token, isDragging, onMouseDown }: TokenProps) {
+export function Token({
+  token,
+  isDragging,
+  isSelected,
+  isPlacedStyle = false,
+  style,
+  onPointerDown,
+  onClick,
+  onKeyDown,
+}: TokenProps) {
+  const classes = [
+    "token",
+    isPlacedStyle ? "token-placed" : "token-tray",
+    isDragging ? "is-dragging" : "",
+    isSelected ? "is-selected" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <div
-      style={{
-        position: "absolute",
-        left: token.x - 25, // Reduced from 30 to 25
-        top: token.y - 25, // Reduced from 30 to 25
-        width: 50, // Reduced from 60 to 50
-        height: 50, // Reduced from 60 to 50
-        borderRadius: "50%",
-        background: isDragging ? "#ffd60a" : "#00d1ff",
-        color: "#000",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: 20, // Reduced from 24 to 20
-        fontWeight: 800,
-        cursor: "grab",
-        userSelect: "none",
-        boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
-        zIndex: isDragging ? 1000 : 10,
-      }}
-      onMouseDown={(e) => onMouseDown(e, token.id)}
+    <button
+      type="button"
+      className={classes}
+      data-token-id={token.id}
+      data-token-value={token.value}
+      aria-label={
+        token.placed === false
+          ? `Number ${token.value}, in tray`
+          : `Number ${token.value}, on board`
+      }
+      aria-pressed={isSelected}
+      style={style}
+      onPointerDown={(e) => onPointerDown(e, token.id)}
+      onClick={() => onClick(token.id)}
+      onKeyDown={(e) => onKeyDown(e, token.id)}
     >
       {token.value}
-    </div>
+    </button>
   );
 }
