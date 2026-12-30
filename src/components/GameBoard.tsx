@@ -52,7 +52,7 @@ export function GameBoard({
       aria-label="Puzzle board with overlapping target circles"
       onPointerDown={onBoardPointerDown}
       onKeyDown={(e) => {
-        if (selectedTokenId && (e.key === "Enter" || e.key === " ")) {
+        if (e.target === e.currentTarget && selectedTokenId && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           onBoardCenterPlace();
         }
