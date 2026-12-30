@@ -1,79 +1,112 @@
-// CREATE FILE: src/components/GameBoard.tsx
-import { useEffect } from "react";
-import type { Token as TokenType, Region as RegionType } from "../types";
+import type { BoardView, Region as RegionType, Token as TokenType } from "../types";
+import type { ActiveDragState } from "../hooks/useDragAndDrop";
+import { boardToPercent } from "../utils/gameHelpers";
+import { Region, RegionLabel } from "./Region";
 import { Token } from "./Token";
-import { Region } from "./Region";
 
 interface GameBoardProps {
+  boardRef: React.RefObject<HTMLDivElement | null>;
+  boardView: BoardView;
   tokens: TokenType[];
+  displayTokens: TokenType[];
   regions: RegionType[];
-  draggedToken: string | null;
-  onMouseMove: (e: MouseEvent) => void;
-  onMouseUp: () => void;
-  onMouseDown: (e: React.MouseEvent, tokenId: string) => void;
+  activeRegionIds: Set<string>;
+  dragState: ActiveDragState | null;
+  selectedTokenId: string | null;
+  allComplete: boolean;
+  onPointerDownToken: (e: React.PointerEvent<HTMLButtonElement>, tokenId: string) => void;
+  onClickToken: (tokenId: string) => void;
+  onKeyDownToken: (e: React.KeyboardEvent<HTMLButtonElement>, tokenId: string) => void;
+  onBoardPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onBoardCenterPlace: () => void;
 }
 
-// Define larger play area bounds
-export const PLAY_AREA = {
-  x: 80,
-  y: 80,
-  width: 1200, // Increased from 1000 to 1200
-  height: 700, // Increased from 600 to 700
-  borderRadius: 20,
-};
-
 export function GameBoard({
+  boardRef,
+  boardView,
   tokens,
+  displayTokens,
   regions,
-  draggedToken,
-  onMouseMove,
-  onMouseUp,
-  onMouseDown,
+  activeRegionIds,
+  dragState,
+  selectedTokenId,
+  allComplete,
+  onPointerDownToken,
+  onClickToken,
+  onKeyDownToken,
+  onBoardPointerDown,
+  onBoardCenterPlace,
 }: GameBoardProps) {
-  useEffect(() => {
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
-    return () => {
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-    };
-  }, [onMouseMove, onMouseUp]);
+  const placedTokens = tokens.filter((t) => t.placed !== false);
+  const landingPos =
+    dragState && dragState.boardPos
+      ? boardToPercent(dragState.boardPos.x, dragState.boardPos.y, boardView)
+      : null;
 
   return (
     <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "#e8f5e9", // Light green background
-        overflow: "hidden",
+      ref={boardRef}
+      className={`game-board${selectedTokenId ? " awaiting-placement" : ""}${allComplete ? " is-solved" : ""}`}
+      style={{ aspectRatio: `${boardView.width} / ${boardView.height}` }}
+      role="application"
+      aria-label="Puzzle board with overlapping target circles"
+      onPointerDown={onBoardPointerDown}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && selectedTokenId && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          onBoardCenterPlace();
+        }
       }}
+      tabIndex={selectedTokenId ? 0 : -1}
     >
-      {/* Play area rectangle */}
-      <div
-        style={{
-          position: "absolute",
-          left: PLAY_AREA.x,
-          top: PLAY_AREA.y,
-          width: PLAY_AREA.width,
-          height: PLAY_AREA.height,
-          background: "#fff",
-          borderRadius: PLAY_AREA.borderRadius,
-          boxShadow: "0 8px 32px rgba(0,0,0,0.1)",
-          border: "2px solid rgba(0,0,0,0.1)",
-        }}
-      />
-
       {regions.map((region) => (
-        <Region key={region.id} region={region} tokens={tokens} />
-      ))}
-      {tokens.map((token) => (
-        <Token
-          key={token.id}
-          token={token}
-          isDragging={draggedToken === token.id}
-          onMouseDown={onMouseDown}
+        <Region
+          key={region.id}
+          region={region}
+          tokens={displayTokens}
+          boardView={boardView}
+          isHighlighted={activeRegionIds.has(region.id)}
         />
       ))}
+
+      {regions.map((region) => (
+        <RegionLabel
+          key={`label-${region.id}`}
+          region={region}
+          tokens={displayTokens}
+          boardView={boardView}
+        />
+      ))}
+
+      {landingPos && (
+        <div
+          className="landing-reticle"
+          aria-hidden="true"
+          style={{ left: landingPos.left, top: landingPos.top }}
+        />
+      )}
+
+      {placedTokens.map((token) => {
+        const isBeingDragged = dragState?.tokenId === token.id;
+        const pos = boardToPercent(token.x, token.y, boardView);
+        return (
+          <Token
+            key={token.id}
+            token={token}
+            isDragging={isBeingDragged}
+            isSelected={selectedTokenId === token.id}
+            isPlacedStyle
+            style={{
+              left: pos.left,
+              top: pos.top,
+              opacity: isBeingDragged ? 0 : 1,
+            }}
+            onPointerDown={onPointerDownToken}
+            onClick={onClickToken}
+            onKeyDown={onKeyDownToken}
+          />
+        );
+      })}
     </div>
   );
 }

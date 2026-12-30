@@ -1,62 +1,226 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
-import type { Token, Region } from "./types";
+import type { Token as TokenType } from "./types";
+import {
+  BOARD_EDGE_MARGIN,
+  BOARD_VIEW,
+  REGIONS,
+  createInitialTokens,
+} from "./constants/puzzle";
 import { useDragAndDrop } from "./hooks/useDragAndDrop";
 import { areAllRegionsComplete } from "./utils/gameHelpers";
 import { GameBoard } from "./components/GameBoard";
+import { NumberTray } from "./components/NumberTray";
 import { Sidebar } from "./components/Sidebar";
 
-// Position tokens within the play area bounds (100px margin from edges)
-const INITIAL_TOKENS: Token[] = [
-  { id: "t1", value: 1, x: 150, y: 150 },
-  { id: "t2", value: 2, x: 150, y: 210 },
-  { id: "t3", value: 3, x: 150, y: 270 },
-  { id: "t4", value: 4, x: 150, y: 330 },
-  { id: "t5", value: 5, x: 150, y: 390 },
-  { id: "t6", value: 6, x: 200, y: 150 },
-  { id: "t7", value: 7, x: 200, y: 210 },
-  { id: "t8", value: 8, x: 200, y: 270 },
-  { id: "t9", value: 9, x: 200, y: 330 },
-];
-
-// Much larger overlapping regions with bigger overlaps for better visibility
-const REGIONS: Region[] = [
-  { id: "A", x: 500, y: 300, radius: 180, target: 20, color: "#ff3b30" },
-  { id: "B", x: 650, y: 250, radius: 170, target: 15, color: "#5ac8fa" },
-  { id: "C", x: 800, y: 350, radius: 175, target: 25, color: "#34c759" },
-  { id: "D", x: 580, y: 450, radius: 160, target: 18, color: "#ff9500" },
-  { id: "E", x: 720, y: 500, radius: 155, target: 12, color: "#af52de" },
-  { id: "F", x: 900, y: 200, radius: 165, target: 22, color: "#ff2d92" },
-];
-
 function App() {
-  const [tokens, setTokens] = useState<Token[]>(INITIAL_TOKENS);
-  const { draggedToken, handleMouseDown, handleMouseMove, handleMouseUp } =
-    useDragAndDrop(tokens, setTokens);
+  const [tokens, setTokens] = useState<TokenType[]>(createInitialTokens);
+  const boardRef = useRef<HTMLDivElement | null>(null);
+
+  const {
+    dragState,
+    selectedTokenId,
+    displayTokens,
+    activeRegionIds,
+    announcement,
+    selectToken,
+    handlePointerDown,
+    handleTokenClick,
+    handleTokenKeyDown,
+    handleBoardPointerDown,
+    handleTrayTap,
+    handleRegionSelect,
+    placeTokenAtBoardPos,
+    returnTokenToTray,
+    resetInteraction,
+  } = useDragAndDrop({
+    tokens,
+    setTokens,
+    regions: REGIONS,
+    boardView: BOARD_VIEW,
+    edgeMargin: BOARD_EDGE_MARGIN,
+    boardRef,
+  });
 
   const allComplete = areAllRegionsComplete(tokens, REGIONS);
+  const selectedToken = selectedTokenId
+    ? tokens.find((t) => t.id === selectedTokenId) ?? null
+    : null;
+  const draggedTokenObj = dragState
+    ? tokens.find((t) => t.id === dragState.tokenId) ?? null
+    : null;
 
   const handleReset = () => {
-    setTokens(INITIAL_TOKENS);
+    setTokens(createInitialTokens());
+    resetInteraction();
+  };
+
+  // Global keyboard shortcuts:
+  // - 1-9 selects a number (and focuses it)
+  // - When a number is selected: Arrows nudge, A-F jump to circle, Delete/Backspace returns to tray, Escape clears selection
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key >= "1" && e.key <= "9" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tokenId = `t${e.key}`;
+        selectToken(tokenId);
+        requestAnimationFrame(() => {
+          const btn = document.querySelector<HTMLButtonElement>(
+            `[data-token-id="${tokenId}"]`
+          );
+          btn?.focus();
+        });
+        return;
+      }
+
+      if (e.key === "Escape") {
+        selectToken(null);
+        return;
+      }
+
+      if (!selectedTokenId) return;
+
+      // Avoid double-handling when the event originated on a token button itself.
+      if (target?.closest("[data-token-id]")) return;
+
+      if (
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight" ||
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "Backspace" ||
+        e.key === "Delete" ||
+        REGIONS.some((r) => r.id.toLowerCase() === e.key.toLowerCase())
+      ) {
+        handleTokenKeyDown(
+          e as unknown as React.KeyboardEvent<HTMLButtonElement>,
+          selectedTokenId
+        );
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectToken, selectedTokenId, handleTokenKeyDown]);
+
+  const handleBoardCenterPlace = () => {
+    if (!selectedTokenId) return;
+    placeTokenAtBoardPos(
+      selectedTokenId,
+      BOARD_VIEW.x + BOARD_VIEW.width / 2,
+      BOARD_VIEW.y + BOARD_VIEW.height / 2,
+      false
+    );
   };
 
   return (
-    <>
-      <GameBoard
-        tokens={tokens}
-        regions={REGIONS}
-        draggedToken={draggedToken}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseDown={handleMouseDown}
-      />
-      <Sidebar
-        regions={REGIONS}
-        tokens={tokens}
-        onReset={handleReset}
-        allComplete={allComplete}
-      />
-    </>
+    <main className="app">
+      <header className="app-header">
+        <h1 className="app-title">Borders Puzzle</h1>
+        <p className="how-to-play">
+          Drag numbers 1–9 into the circles (or tap/use arrow keys) so each circle adds up to its target.
+        </p>
+      </header>
+
+      <div className="play-layout">
+        <div className="tray-column">
+          <NumberTray
+            tokens={tokens}
+            draggedTokenId={dragState?.tokenId ?? null}
+            selectedTokenId={selectedTokenId}
+            onPointerDownToken={handlePointerDown}
+            onClickToken={handleTokenClick}
+            onKeyDownToken={handleTokenKeyDown}
+            onTrayTap={handleTrayTap}
+          />
+        </div>
+
+        <div className="board-column">
+          <GameBoard
+            boardRef={boardRef}
+            boardView={BOARD_VIEW}
+            tokens={tokens}
+            displayTokens={displayTokens}
+            regions={REGIONS}
+            activeRegionIds={activeRegionIds}
+            dragState={dragState}
+            selectedTokenId={selectedTokenId}
+            allComplete={allComplete}
+            onPointerDownToken={handlePointerDown}
+            onClickToken={handleTokenClick}
+            onKeyDownToken={handleTokenKeyDown}
+            onBoardPointerDown={handleBoardPointerDown}
+            onBoardCenterPlace={handleBoardCenterPlace}
+          />
+        </div>
+
+        <div className="sidebar-column">
+          <Sidebar
+            regions={REGIONS}
+            tokens={displayTokens}
+            activeRegionIds={activeRegionIds}
+            selectedToken={selectedToken}
+            onReset={handleReset}
+            onReturnSelected={() => {
+              if (selectedTokenId) returnTokenToTray(selectedTokenId);
+            }}
+            onSelectRegion={handleRegionSelect}
+            allComplete={allComplete}
+          />
+        </div>
+      </div>
+
+      {/* Subtle screen-reader live region for keyboard/tap feedback */}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
+
+      {/* Floating drag ghost (rendered above all panels so dragging from tray never clips) */}
+      {dragState && draggedTokenObj && (
+        <>
+          {dragState.pointerType === "touch" && (
+            <>
+              <div
+                className="touch-tether"
+                aria-hidden="true"
+                style={{
+                  left: dragState.pointerX,
+                  top: dragState.clientY,
+                  height: Math.max(0, dragState.pointerY - dragState.clientY),
+                }}
+              />
+              <div
+                className="touch-contact-dot"
+                aria-hidden="true"
+                style={{
+                  left: dragState.pointerX,
+                  top: dragState.pointerY,
+                }}
+              />
+            </>
+          )}
+          <div
+            className={`drag-ghost${dragState.boardPos ? " over-board" : " over-tray"}`}
+            aria-hidden="true"
+            style={{
+              left: dragState.clientX,
+              top: dragState.clientY,
+            }}
+          >
+            {draggedTokenObj.value}
+          </div>
+        </>
+      )}
+    </main>
   );
 }
 

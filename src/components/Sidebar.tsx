@@ -1,108 +1,90 @@
-// CREATE FILE: src/components/Sidebar.tsx
 import type { Region, Token } from "../types";
 import { calculateRegionSum, isRegionComplete } from "../utils/gameHelpers";
 
 interface SidebarProps {
   regions: Region[];
   tokens: Token[];
+  activeRegionIds: Set<string>;
+  selectedToken: Token | null;
   onReset: () => void;
+  onReturnSelected: () => void;
+  onSelectRegion: (region: Region) => void;
   allComplete: boolean;
 }
 
 export function Sidebar({
   regions,
   tokens,
+  activeRegionIds,
+  selectedToken,
   onReset,
+  onReturnSelected,
+  onSelectRegion,
   allComplete,
 }: SidebarProps) {
+  const canPlaceInRegion = Boolean(selectedToken);
+
   return (
-    <div
-      style={{
-        position: "fixed",
-        right: 20, // Changed from left: 20 to right: 20
-        top: 20,
-        background: "rgba(249, 249, 249, 0.95)",
-        border: "1px solid rgba(0, 0, 0, 0.1)",
-        borderRadius: 10,
-        padding: 20,
-        minWidth: 200,
-        boxShadow: "0 10px 30px rgba(0, 0, 0, 0.15)",
-      }}
-    >
-      <h3 style={{ margin: "0 0 16px 0", color: "#000" }}>Regions</h3>
-      <div style={{ display: "grid", gap: 12 }}>
+    <aside className="sidebar" aria-label="Circle sums and controls">
+      <h2 className="sidebar-title">Regions</h2>
+      <div className="region-list">
         {regions.map((region) => {
           const sum = calculateRegionSum(tokens, region);
           const complete = isRegionComplete(tokens, region);
           const tooHigh = sum > region.target;
+          const highlighted = activeRegionIds.has(region.id);
 
           return (
-            <div
+            <button
               key={region.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: 8,
-                background: complete ? "#e8f5e9" : "#fff",
-                borderRadius: 6,
-                border: `2px solid ${region.color}`,
-              }}
+              type="button"
+              className={`region-item${complete ? " is-complete" : ""}${highlighted ? " is-highlighted" : ""}${canPlaceInRegion ? " is-clickable" : ""}`}
+              style={{ borderColor: region.color }}
+              disabled={!canPlaceInRegion}
+              onClick={() => onSelectRegion(region)}
+              aria-label={`Region ${region.id}: ${sum} of ${region.target}${complete ? ", complete" : tooHigh ? ", too high" : ""}${canPlaceInRegion ? `. Click to place ${selectedToken?.value} here.` : ""}`}
             >
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 16 }}>{region.id}</div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <div style={{ fontSize: 18, fontWeight: 700 }}>
-                  <span
-                    style={{
-                      color: complete ? "#0f0" : tooHigh ? "#f00" : "#999",
-                    }}
-                  >
-                    {sum}
-                  </span>
-                  <span style={{ color: "#999", margin: "0 4px" }}>/</span>
-                  <span style={{ color: "#000" }}>{region.target}</span>
-                </div>
-              </div>
-            </div>
+              <span className="region-item-id">{region.id}</span>
+              <span className="region-item-sum">
+                <span
+                  className={
+                    complete
+                      ? "sum-complete"
+                      : tooHigh
+                        ? "sum-over"
+                        : "sum-pending"
+                  }
+                >
+                  {sum}
+                </span>
+                <span className="sum-slash">/</span>
+                <span className="sum-target">{region.target}</span>
+              </span>
+            </button>
           );
         })}
       </div>
 
       {allComplete && (
-        <div
-          style={{
-            marginTop: 16,
-            padding: 12,
-            background: "#4caf50",
-            color: "#fff",
-            borderRadius: 6,
-            fontWeight: 700,
-            textAlign: "center",
-          }}
-        >
-          🎉 Puzzle Complete!
+        <div className="solved-banner" role="status" aria-live="polite">
+          Puzzle Complete! Every circle hits its target.
         </div>
       )}
 
-      <button
-        onClick={onReset}
-        style={{
-          marginTop: 16,
-          width: "100%",
-          padding: 12,
-          background: "#ff5722",
-          color: "#fff",
-          border: "none",
-          borderRadius: 6,
-          fontSize: 16,
-          fontWeight: 700,
-          cursor: "pointer",
-        }}
-      >
-        Reset
-      </button>
-    </div>
+      <div className="sidebar-actions">
+        {selectedToken && selectedToken.placed !== false && (
+          <button
+            type="button"
+            className="return-button"
+            onClick={onReturnSelected}
+          >
+            Return {selectedToken.value}
+          </button>
+        )}
+        <button type="button" className="reset-button" onClick={onReset}>
+          Reset
+        </button>
+      </div>
+    </aside>
   );
 }
